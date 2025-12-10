@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Këndi i Ankesave – Shkodër</title>
+<style>
+body {
+    margin:0; padding:0;
+    font-family:'Segoe UI', sans-serif;
+    background:url('https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQDdSvr-yTpmn__XavNdX0HZA8j3nAIhpN2pQ&s') center/cover no-repeat;
+    background-size:cover;
+    color:white;
+    transition:all 0.5s;
+    min-height:100vh;
+}
+body.dark {background:#121212; color:white;}
+.glass {
+    background: rgba(255,255,255,0.12);
+    backdrop-filter: blur(18px);
+    border: 2px solid rgba(255,255,255,0.2);
+    box-shadow: 0 0 45px rgba(0,0,0,0.6);
+    border-radius: 25px;
+    width: 80%; max-width:900px;
+    margin: 50px auto;
+    padding: 50px 40px;
+    animation: fadeIn 1s ease-in-out;
+}
+h1,h2 {text-align:center; margin-bottom:15px;}
+h2 {font-weight:400;}
+button {
+    width:100%;
+    padding:14px;
+    border-radius:12px;
+    border:none;
+    margin-top:12px;
+    cursor:pointer;
+    font-size:17px;
+    background: linear-gradient(135deg,#00e6e6,#00cccc);
+    color:black;
+    font-weight:bold;
+    transition:0.3s;
+}
+button:hover {transform:scale(1.05); background:linear-gradient(135deg,#00cfcf,#009999);}
+textarea {width:100%; border-radius:12px; padding:14px; border:none; margin-top:12px; font-size:16px; height:150px; resize:none;}
+#photoContainer {
+    width:100%;
+    min-height:180px;
+    border:2px dashed rgba(255,255,255,0.6);
+    border-radius:15px;
+    margin-top:12px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    cursor:pointer;
+    transition:0.3s;
+    overflow:hidden;
+    position:relative;
+    flex-wrap:wrap;
+    gap:10px;
+}
+#photoContainer.hover {background: rgba(255,255,255,0.1);}
+#photoContainer img {max-width:30%; max-height:120px; border-radius:12px;}
+#photoContainer p {position:absolute; text-align:center; pointer-events:none; font-size:16px; color:#fff; opacity:0.8;}
+.info-box {margin-top:20px;padding:18px; background:rgba(255,255,255,0.15); border-left:5px solid #00e6e6; border-radius:12px; animation:slideIn 0.6s ease-in-out;}
+.notification {position:fixed; top:20px; right:20px; background:#00e6e6; color:black; padding:15px 22px; border-radius:12px; box-shadow:0 0 15px rgba(0,0,0,0.6); display:none; z-index:999; transition:0.5s;}
+.toggle-btn {margin-top:15px; background:#ffa600; color:black; font-weight:bold;}
+.filter-btn {margin-top:8px; background:#ffbb33; color:black;}
+.preview-img {max-width:100%; max-height:150px; margin-top:8px; border-radius:8px;}
+@media(max-width:768px){.glass{width:90%; padding:30px 20px;} #photoContainer img{max-height:120px;}}
+@keyframes fadeIn {from{opacity:0; transform:translateY(25px);} to{opacity:1;}}
+@keyframes slideIn {from{opacity:0; transform:translateX(-25px);} to{opacity:1;}}
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+<div class="notification" id="notif"></div>
+
+<script>
+let dataStore = JSON.parse(localStorage.getItem('feedbackData')) || [];
+let uploadedPhotos = [];
+
+function showNotification(msg){
+    const n=document.getElementById('notif');
+    n.innerText=msg; n.style.display='block';
+    setTimeout(()=>{n.style.display='none';},2200);
+}
+
+function toggleDark(){document.body.classList.toggle('dark');}
+
+function homePage(){
+    document.getElementById('app').innerHTML = `
+    <div class='glass'>
+        <h1>Përshëndetje, mirë se erdhët!</h1>
+        <h2>Ta bëjmë Shkodrën një vend më të mirë 🇦🇱</h2>
+        <button onclick="goToSuggestions()">Jep një Sugjerim</button>
+        <button onclick="goToComplaints()">Shkruaj një Ankesë</button>
+        <button class="toggle-btn" onclick="toggleDark()">Light/Dark Mode</button>
+        <button onclick="viewSubmissions()">Shiko Të Dhënat e Dërguara</button>
+    </div>`;
+}
+
+function goToSuggestions(){renderForm('Sygjerim','Shkruani sygjerimin tuaj...');}
+function goToComplaints(){renderForm('Ankesë','Shkruani ankesën tuaj...');}
+
+function renderForm(type, placeholder){
+    uploadedPhotos = [];
+    document.getElementById('app').innerHTML = `
+        <div class='glass'>
+            <h1>${type} tuaja</h1>
+            <div id="photoContainer"><p>Vendosni foto këtu ose klikoni</p></div>
+            <textarea id="textInput" placeholder="${placeholder}"></textarea>
+            <button onclick="submitForm('${type}')">Dërgo</button>
+        </div>`;
+    const container=document.getElementById('photoContainer');
+    container.addEventListener('click',()=>{triggerFileInput(container);});
+    container.addEventListener('dragover',(e)=>{e.preventDefault(); container.classList.add('hover');});
+    container.addEventListener('dragleave',(e)=>{container.classList.remove('hover');});
+    container.addEventListener('drop',(e)=>{
+        e.preventDefault(); container.classList.remove('hover');
+        const files = Array.from(e.dataTransfer.files);
+        files.forEach(f=>loadPhoto(f));
+    });
+}
+
+function triggerFileInput(container){
+    const input = document.createElement('input');
+    input.type='file';
+    input.accept='image/*';
+    input.multiple = true;
+    input.onchange=()=>{Array.from(input.files).forEach(f=>loadPhoto(f));};
+    input.click();
+}
+
+function loadPhoto(file){
+    const url = URL.createObjectURL(file);
+    uploadedPhotos.push(url);
+    const container=document.getElementById('photoContainer');
+    container.innerHTML='';
+    uploadedPhotos.forEach(u=>{
+        const img = document.createElement('img'); img.src=u;
+        container.appendChild(img);
+    });
+}
+
+function submitForm(type){
+    const text=document.getElementById('textInput').value.trim();
+    if(text===''){showNotification('Ju lutem shkruani diçka!'); return;}
+    dataStore.push({type:type,text:text,imgs:uploadedPhotos,time:new Date().toLocaleString()});
+    localStorage.setItem('feedbackData', JSON.stringify(dataStore));
+    showNotification(type+' u regjistrua me sukses!');
+    showThankYou();
+}
+
+function showThankYou(){
+    document.getElementById('app').innerHTML = `
+        <div class='glass'>
+            <h1>Faleminderit! 🙏</h1>
+            <p>Zëri juaj ka rëndësi dhe do të dëgjohet.</p>
+            <div class='info-box'>
+                <b>Kredencialet tuaja ruhen anonimisht.</b><br>
+                Nuk mbledhim asnjë të dhënë personale.
+            </div>
+            <button onclick="homePage()">Kthehu në Faqen Kryesore</button>
+        </div>`;
+}
+
+function viewSubmissions(filter='All'){
+    let filtered = filter==='All' ? dataStore : dataStore.filter(d=>d.type===filter);
+    if(filtered.length===0){showNotification('Nuk ka të dhëna për këtë kategori!'); return;}
+    let html=`<div class='glass'><h1>Të Dhënat e Dërguara</h1>`;
+    html+=`<div style="text-align:center; margin-bottom:10px;">
+        <button class="filter-btn" onclick="viewSubmissions('All')">Të Gjitha</button>
+        <button class="filter-btn" onclick="viewSubmissions('Sygjerim')">Sygjerime</button>
+        <button class="filter-btn" onclick="viewSubmissions('Ankesë')">Ankesa</button>
+        <button class="filter-btn" onclick="downloadCSV()">Shkarko CSV</button>
+    </div>`;
+    filtered.forEach((d,i)=>{
+        html+=`<div class='info-box'><b>${i+1}. [${d.type}]</b><br>${d.text}<br>`;
+        if(d.imgs && d.imgs.length>0){
+            d.imgs.forEach(img=>{html+=`<img src="${img}" class="preview-img">`;});
+        }
+        html+=`<br><small>${d.time}</small></div>`;
+    });
+    html+=`<button onclick="homePage()">Kthehu në Faqen Kryesore</button></div>`;
+    document.getElementById('app').innerHTML=html;
+}
+
+function downloadCSV(){
+    if(dataStore.length===0){showNotification('Nuk ka të dhëna për shkarkim!'); return;}
+    let csvContent = "data:text/csv;charset=utf-8,Type,Text,Images,Time\n";
+    dataStore.forEach(d=>{
+        let text = d.text.replace(/,/g," ");
+        let imgs = d.imgs ? d.imgs.join(';') : "";
+        csvContent += `${d.type},${text},${imgs},${d.time}\n`;
+    });
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", "feedbackData.csv");
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showNotification('CSV u shkarkua!');
+}
+
+// Load home
+homePage();
+</script>
+
+</body>
+</html>
